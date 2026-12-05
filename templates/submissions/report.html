@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Analiz Raporu - {{ submission.title }}{% endblock %}
+{% block body_class %}report-screen{% endblock %}
+
+{% block content %}
+<div class="report-workspace">
+<div class="page-header no-print" style="margin-bottom: 16px;">
+    <div>
+        <a href="{% url 'submissions:dashboard' %}" class="btn btn-outlined" style="padding: 6px 12px; font-size: 13px; margin-bottom: 10px;">
+            <span class="material-symbols-outlined">arrow_back</span>
+            <span>Kontrol Paneline Dön</span>
+        </a>
+    </div>
+    <div class="header-actions">
+        <button type="button" class="btn btn-outlined" onclick="window.print()">
+            <span class="material-symbols-outlined">print</span>
+            <span>Resmi Kontrol Raporu Yazdır / PDF Kaydet</span>
+        </button>
+        <form
+            method="post"
+            action="{% url 'submissions:delete' submission.id %}"
+            class="inline-form"
+            onsubmit="return confirm('Bu belgeyi ve tüm analiz kayıtlarını kalıcı olarak silmek istediğinize emin misiniz?');"
+        >
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger-soft">
+                <span class="material-symbols-outlined">delete</span>
+                <span>Belgeyi Sil</span>
+            </button>
+        </form>
+        <a href="{% url 'submissions:upload' %}" class="btn btn-primary">
+            <span class="material-symbols-outlined">upload_file</span>
+            <span>Yeni Taslak Analiz Et</span>
+        </a>
+    </div>
+</div>
+
+<!-- Yazdırma / PDF için resmi A4 üst başlık (yalnızca print) -->
+<section class="print-only print-report-header" aria-hidden="true">
+    <h1 class="print-main-title">AcadGuard AI — Kurumsal Akademik Özgünlük ve Adli Kontrol Raporu</h1>
+    <p class="print-subtitle">Yükseköğretim yayın etiği standartlarıyla uyumlu istatistiksel özgünlük, yapay zeka izi ve gizli filigran denetim çıktısı</p>
+</section>
+
+<section class="report-summary-band" aria-label="Rapor Özeti">
+    <div class="report-summary-top">
+        <div>
+            <h1 class="report-doc-title">{{ submission.title }}</h1>
+            <div class="report-meta-row">
+                <span class="report-meta-item">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">description</span>
+                    {{ submission.file_name }}
+                </span>
+                <span class="report-meta-item">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">format_list_numbered</span>
+                    {{ submission.word_count }} kelime
+                </span>
+                <span class="report-meta-item">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">calendar_today</span>
+                    {{ submission.created_at|date:"d.m.Y H:i" }}
+                </span>
+                <span class="report-meta-item">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">lock</span>
+                    {% if submission.local_only_mode %}Gizlilik Modu açık{% else %}Gizlilik Modu kapalı{% endif %}
+                </span>
+            </div>
+        </div>
+
+        <div class="summary-actions no-print">
+            <div class="summary-action-row">
+                <button type="button" class="btn btn-outlined" style="padding: 8px 14px; font-size: 13px;" onclick="window.print()">
+                    <span class="material-symbols-outlined" style="font-size: 18px;">print</span>
+                    <span>Resmi Kontrol Raporu Yazdır / PDF Kaydet</span>
+                </button>
+                <form
+                    method="post"
+                    action="{% url 'submissions:delete' submission.id %}"
+                    class="inline-form"
+                    onsubmit="return confirm('Bu belgeyi ve tüm analiz kayıtlarını kalıcı olarak silmek istediğinize emin misiniz?');"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger-soft" style="padding: 8px 14px; font-size: 13px;">
+                        <span class="material-symbols-outlined" style="font-size: 18px;">delete</span>
+                        <span>Belgeyi Sil</span>
+                    </button>
+                </form>
+            </div>
+            {% if submission.has_watermark %}
+                <span class="chip chip-purple">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">fingerprint</span>
+                    Görünmez Filigran Tespit Edildi ({{ submission.hidden_char_count }} Karakter)
+                </span>
+            {% else %}
+                <span class="chip chip-success">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">verified</span>
+                    Gizli Filigran Tespit Edilmedi
+                </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="report-kpi-row">
+        <div class="report-kpi-box">
+            <div class="report-kpi-label">Yerel AI İzi Skoru (%)</div>
+            <div class="report-kpi-val">%{{ submission.overall_ai_score }}</div>
+        </div>
+        <div class="report-kpi-box">
+            <div class="report-kpi-label">DergiPark Benzerlik (%)</div>
+            <div class="report-kpi-val">%{{ submission.overall_similarity_score }}</div>
+        </div>
+        <div class="report-kpi-box">
+            <div class="report-kpi-label">Görünmez Filigran Durumu</div>
+            <div class="report-kpi-val" style="font-size: 15px; padding-top: 4px;">
+                {% if submission.has_watermark %}Tespit Edildi ({{ submission.hidden_char_count }}){% else %}Tespit Edilmedi{% endif %}
+            </div>
+        </div>
+        <div class="report-kpi-box">
+            <div class="report-kpi-label">Gemini Kullanımı</div>
+            <div class="report-kpi-val" style="font-size: 15px; padding-top: 4px;">
+                {{ submission.metadata_info.gemini_status|default:"Bu raporda Gemini kullanım bilgisi kaydedilmemiş." }}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Yazdırma için belge üstveri özeti -->
+<section class="print-only print-meta-block" aria-hidden="true">
+    <h2 class="print-section-title">Belge ve Üstveri Bilgileri</h2>
+    <table class="print-meta-table">
+        <tbody>
+            <tr><th>Makale Başlığı</th><td>{{ submission.title }}</td></tr>
+            <tr><th>Dosya Adı</th><td>{{ submission.file_name }}</td></tr>
+            <tr><th>Kelime Sayısı</th><td>{{ submission.word_count }}</td></tr>
+            <tr><th>Analiz Tarihi</th><td>{{ submission.created_at|date:"d.m.Y H:i" }}</td></tr>
+            <tr><th>Kaynakça Kapsamı</th><td>{% if submission.exclude_references %}Hariç Tutuldu{% else %}Dahil Edildi{% endif %}</td></tr>
+            <tr><th>Genel AI İzi (%)</th><td>%{{ submission.overall_ai_score }}</td></tr>
+            <tr><th>DergiPark Benzerlik (%)</th><td>%{{ submission.overall_similarity_score }}</td></tr>
+            <tr><th>Görünmez Filigran Durumu</th><td>{% if submission.has_watermark %}Tespit Edildi — {{ submission.hidden_char_count }} gizli karakter{% else %}Tespit Edilmedi{% endif %}</td></tr>
+            {% for key, val in submission.metadata_info.items %}
+            <tr><th>{{ key }}</th><td>{{ val }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+
+<div class="report-split-view">
+    <section class="document-viewer" aria-label="Belge İnceleyici">
+        <div class="viewer-legend no-print">
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--flag-ai-highlight); border-color: var(--flag-ai-outline);"></span>
+                Yüksek LLM Örüntüsü (%70+)
+            </span>
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--flag-ai-med-highlight); border-color: var(--flag-ai-med-outline);"></span>
+                İnceleme Önerilir (%45-%69)
+            </span>
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--flag-sim-bg); border-color: var(--flag-sim-outline);"></span>
+                Yüksek İstatistiksel Benzerlik (%15+)
+            </span>
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--md-surface); border-left: 4px solid var(--md-primary);"></span>
+                Üslup Sapması (Outlier)
+            </span>
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--md-surface); border-left: 4px solid var(--flag-watermark-border);"></span>
+                Gizli Unicode Filigran
+            </span>
+            <span class="legend-item">
+                <span class="legend-swatch" style="background-color: var(--md-surface-subtle);"></span>
+                Kaynakça (Hariç)
+            </span>
+        </div>
+
+        {% for para in paragraphs %}
+        <article
+            class="paragraph-block {% if para.is_reference %}para-reference{% elif para.ai_probability >= 70 %}para-ai-high{% elif para.ai_probability >= 45 %}para-ai-medium{% endif %} {% if para.dergipark_similarity >= 15 %}para-similarity{% endif %} {% if para.hidden_char_count > 0 %}para-watermark{% elif para.is_style_outlier %}para-outlier{% endif %}"
+            data-para-id="{{ para.id }}"
+            tabindex="0"
+            role="button"
+            aria-label="{{ para.section_name }} paragraf analizini görüntüle"
+        >
+            <div class="paragraph-section-header">
+                <span class="paragraph-section-name">{{ para.order_no }}. {{ para.section_name }}</span>
+                <div class="paragraph-badges">
+                    {% if para.is_reference %}
+                        <span class="chip chip-neutral">Analiz Dışı</span>
+                    {% else %}
+                        {% if para.ai_probability >= 70 %}
+                            <span class="chip chip-danger">LLM Örüntüsü %{{ para.ai_probability }}</span>
+                        {% elif para.ai_probability >= 45 %}
+                            <span class="chip chip-warning">İnceleme %{{ para.ai_probability }}</span>
+                        {% endif %}
+
+                        {% if para.dergipark_similarity >= 15 %}
+                            <span class="chip chip-info">Benzerlik %{{ para.dergipark_similarity }}</span>
+                        {% endif %}
+
+                        {% if para.is_style_outlier %}
+                            <span class="chip chip-info">Üslup Sapması (Outlier)</span>
+                        {% endif %}
+
+                        {% if para.hidden_char_count > 0 %}
+                            <span class="chip chip-purple">{{ para.hidden_char_count }} Gizli Karakter</span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            <p class="paragraph-text">{{ para.text }}</p>
+        </article>
+        {% endfor %}
+    </section>
+
+    <aside class="evidence-panel no-print" aria-label="Detay ve Kanıt Kartları">
+        <div class="evidence-header">
+            <h2 class="evidence-title">Paragraf Detay ve Kanıtları</h2>
+            <span id="detailSectionBadge" class="chip chip-neutral">Seçili Yok</span>
+        </div>
+
+        <div id="evidenceContent">
+            <div class="evidence-card">
+                <div class="evidence-card-label">İstatistiksel LLM Örüntü Skoru</div>
+                <div id="detailAiScore" class="evidence-card-value">-</div>
+                <div class="progress-track">
+                    <div id="detailAiBar" class="progress-fill" style="width: 0%;"></div>
+                </div>
+
+                <div class="mini-stat-grid" style="margin-top: 12px;">
+                    <div class="mini-stat-box">
+                        <div class="mini-stat-label">Burstiness (Cümle Varyansı)</div>
+                        <div id="detailBurstiness" class="mini-stat-value">-</div>
+                    </div>
+                    <div class="mini-stat-box">
+                        <div class="mini-stat-label">Kelime Çeşitliliği (TTR)</div>
+                        <div id="detailTtr" class="mini-stat-value">-</div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 4px;">
+                    <span id="detailOutlierBadge" class="chip chip-neutral">Değerlendirilmedi</span>
+                </div>
+            </div>
+
+            <div class="evidence-card">
+                <div class="evidence-card-label">DergiPark Paragraf Benzerliği</div>
+                <div id="detailSimScore" class="evidence-card-value">-</div>
+                <div class="progress-track">
+                    <div id="detailSimBar" class="progress-fill info" style="width: 0%;"></div>
+                </div>
+                <div id="detailSimSource" class="evidence-card-desc" style="margin-top: 6px;"></div>
+            </div>
+
+            <div class="evidence-card">
+                <div class="evidence-card-label">Editoryal Teknik Gerekçe</div>
+                <div id="detailEditorialNote" class="evidence-card-desc">Detayları görüntülemek için sol panelden bir paragraf seçin.</div>
+                <div id="detailFlagReason" class="evidence-card-desc" style="margin-top: 6px; color: var(--md-text-muted); font-size: 12px;"></div>
+            </div>
+
+            <div class="evidence-card">
+                <div class="evidence-card-label">Gizli Unicode Filigran Denetimi</div>
+                <div id="detailHiddenCount" class="evidence-card-value">-</div>
+                <div id="detailHiddenNote" class="evidence-card-desc" style="margin-top: 4px;"></div>
+                <div id="detailWatermarkTableWrap" style="margin-top: 8px;"></div>
+            </div>
+
+            <div class="evidence-card">
+                <div class="evidence-card-label" style="color: var(--md-primary); display: flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">menu_book</span>
+                    <span>DergiPark Akademik Benzerlik Eşleşmeleri</span>
+                </div>
+
+                {% if similarity_matches %}
+                <div class="similarity-match-list">
+                    {% for match in similarity_matches %}
+                    <div class="similarity-match-item">
+                        <div class="similarity-match-title">{{ match.cached_article.article_title }}</div>
+                        <div class="similarity-match-meta">
+                            <span>{{ match.cached_article.journal_name }}</span>
+                            {% if match.cached_article.pub_year %}
+                            <span>· {{ match.cached_article.pub_year }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="similarity-match-score">
+                            Yüksek İstatistiksel Benzerlik: %{{ match.similarity_percent }}
+                        </div>
+                        {% if match.cached_article.dergipark_url %}
+                        <a href="{{ match.cached_article.dergipark_url }}" target="_blank" rel="noopener noreferrer" class="similarity-match-link">
+                            Kaynak bağlantısını aç
+                            <span class="material-symbols-outlined" style="font-size: 14px;">open_in_new</span>
+                        </a>
+                        {% endif %}
+                        {% if match.matched_excerpt %}
+                        <div class="similarity-match-excerpt">{{ match.matched_excerpt }}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="evidence-card-desc" style="margin-top: 6px; color: var(--md-text-muted);">
+                    Yüzde 15 eşiğinin üzerinde DergiPark / açık erişim benzerlik eşleşmesi bulunamadı.
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="evidence-card" style="margin-top: 16px;">
+                <div class="evidence-card-label" style="color: var(--md-primary); display: flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">biotech</span>
+                    <span>Dosya Üstveri (Metadata) &amp; Filigran Röntgeni</span>
+                </div>
+
+                {% if submission.metadata_info %}
+                <table class="forensic-table" aria-label="Dosya Üstveri Bilgileri">
+                    <tbody>
+                        {% for key, val in submission.metadata_info.items %}
+                        <tr>
+                            <th>{{ key }}</th>
+                            <td>{{ val }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="evidence-card-desc" style="margin-top: 6px; color: var(--md-text-muted);">
+                    Bu kayıt için dosya üstveri bilgisi bulunmamaktadır.
+                </div>
+                {% endif %}
+
+                <div class="evidence-card-label" style="margin-top: 14px;">Belge Genelinde Yakalanan Gizli Unicode Karakterleri</div>
+                {% if watermark_summary %}
+                <table class="forensic-table" aria-label="Belge Filigran Röntgeni">
+                    <tbody>
+                        {% for wm in watermark_summary %}
+                        <tr>
+                            <th>{{ wm.code }}</th>
+                            <td>{{ wm.label }} — <strong>{{ wm.count }} adet</strong></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="evidence-card-desc" style="margin-top: 4px; color: var(--md-text-muted);">
+                    Belge genelinde gizli Unicode karakteri tespit edilmedi.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+</div>
+</div><!-- /.report-workspace -->
+
+<!-- Yazdırma: işaretlenen şüpheli paragrafların kanıt tablosu -->
+<section class="print-only print-flagged-section" aria-hidden="true">
+    <h2 class="print-section-title">İnceleme Önerilen Paragrafların Kanıt Tablosu</h2>
+    {% if flagged_paragraphs %}
+    <table class="print-evidence-table">
+        <thead>
+            <tr>
+                <th>Sıra</th>
+                <th>Bölüm</th>
+                <th>AI İzi (%)</th>
+                <th>DergiPark (%)</th>
+                <th>Filigran</th>
+                <th>İşaretleme Gerekçesi</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for para in flagged_paragraphs %}
+            <tr>
+                <td>{{ para.order_no }}</td>
+                <td>{{ para.section_name }}</td>
+                <td>%{{ para.ai_probability }}</td>
+                <td>%{{ para.dergipark_similarity }}</td>
+                <td>{{ para.hidden_char_count }}</td>
+                <td>{{ para.flag_reason }}{% if para.matched_source_title %} Eşleşen kaynak: {{ para.matched_source_title }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="print-empty-note">İnceleme eşiğini aşan paragraf saptanmadı.</p>
+    {% endif %}
+
+    {% if similarity_matches %}
+    <h2 class="print-section-title" style="margin-top: 18px;">DergiPark Akademik Benzerlik Eşleşmeleri</h2>
+    <table class="print-evidence-table">
+        <thead>
+            <tr>
+                <th>Makale</th>
+                <th>Dergi</th>
+                <th>Yıl</th>
+                <th>Benzerlik</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for match in similarity_matches %}
+            <tr>
+                <td>{{ match.cached_article.article_title }}</td>
+                <td>{{ match.cached_article.journal_name }}</td>
+                <td>{{ match.cached_article.pub_year }}</td>
+                <td>%{{ match.similarity_percent }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <p class="print-disclaimer">
+        Bu rapor istatistiksel ve adli göstergelere dayalı editoryal bir karar destek çıktısıdır;
+        kesin intihal veya kesin yapay zeka üretimi hükmü niteliği taşımaz. Nihai değerlendirme dergi
+        editörü / araştırma kurulu sorumluluğundadır.
+    </p>
+</section>
+
+<script id="paragraphsDataJson" type="application/json">{{ paragraphs_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/report_viewer.js' %}"></script>
+{% endblock %}

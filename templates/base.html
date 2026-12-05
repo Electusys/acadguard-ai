@@ -1,0 +1,97 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+        (() => {
+            const root = document.documentElement;
+            const storageKey = "acadguard-theme";
+
+            try {
+                if (localStorage.getItem(storageKey) === "dark") {
+                    root.dataset.theme = "dark";
+                }
+            } catch {
+                // The toggle still works when browser storage is unavailable.
+            }
+
+            document.addEventListener("DOMContentLoaded", () => {
+                const toggle = document.getElementById("themeToggle");
+                toggle.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
+                toggle.hidden = false;
+
+                toggle.addEventListener("click", () => {
+                    const isDark = root.dataset.theme !== "dark";
+                    root.dataset.theme = isDark ? "dark" : "light";
+                    toggle.setAttribute("aria-pressed", String(isDark));
+
+                    try {
+                        localStorage.setItem(storageKey, root.dataset.theme);
+                    } catch {
+                        // Keep the chosen theme active on this page.
+                    }
+                });
+            });
+        })();
+    </script>
+    <title>{% block title %}AcadGuard AI{% endblock %} - Akademik Özgünlük ve Yapay Zeka Denetim Sistemi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/material3.css' %}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    <header class="top-app-bar">
+        <div class="top-app-bar-inner">
+            <a href="{% url 'submissions:dashboard' %}" class="brand-link">
+                <div class="brand-icon-box">
+                    <span class="material-symbols-outlined">verified_user</span>
+                </div>
+                <div class="brand-text">
+                    <span class="brand-title">AcadGuard AI</span>
+                    <span class="brand-subtitle">Akademik Özgünlük, Yapay Zeka İzi ve Gizli Filigran Denetim Portalı</span>
+                </div>
+            </a>
+
+            <nav class="top-nav" aria-label="Ana gezinme">
+                <a href="{% url 'submissions:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                    <span class="material-symbols-outlined">dashboard</span>
+                    <span>Kontrol Paneli</span>
+                </a>
+                <a href="{% url 'submissions:upload' %}" class="nav-item {% if request.resolver_match.url_name == 'upload' %}active{% endif %}">
+                    <span class="material-symbols-outlined">upload_file</span>
+                    <span>Yeni Taslak Analiz Et</span>
+                </a>
+                <button type="button" id="themeToggle" class="theme-toggle" aria-label="Koyu mod" aria-pressed="false" title="Koyu mod" hidden>
+                    <span class="material-symbols-outlined theme-icon-dark" aria-hidden="true">dark_mode</span>
+                    <span class="material-symbols-outlined theme-icon-light" aria-hidden="true">light_mode</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="main-container">
+        {% if messages %}
+        <div class="flash-messages no-print" role="status">
+            {% for message in messages %}
+            <div class="flash-message {% if message.tags %}flash-{{ message.tags }}{% endif %}">
+                <span class="material-symbols-outlined">info</span>
+                <span>{{ message }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="app-footer">
+        <span>AcadGuard AI Kurumsal Akademik Denetim Sistemi</span>
+        <span>Yükseköğretim Yayın Etiği Standartları ile Uyumlu Yapay Zeka ve Filigran Denetim Mimarisi</span>
+    </footer>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

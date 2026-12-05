@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+
+{% block title %}Yeni Taslak Analiz Et{% endblock %}
+
+{% block content %}
+<div class="upload-layout">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Yeni Taslak Makale Analizi</h1>
+            <p class="page-description">Taslak belgenizi yükleyin veya makale metnini doğrudan yapıştırarak yapay zeka izi, üslup tutarlılığı ve gizli filigran taraması başlatın.</p>
+        </div>
+        <a href="{% url 'submissions:dashboard' %}" class="btn btn-outlined">
+            <span class="material-symbols-outlined">arrow_back</span>
+            <span>Panele Dön</span>
+        </a>
+    </div>
+
+    <form id="analysisForm" method="post" enctype="multipart/form-data" class="card card-padded">
+        {% csrf_token %}
+
+        {% if error_message %}
+        <div class="alert-error" role="alert">
+            <span class="material-symbols-outlined">error</span>
+            <span>{{ error_message }}</span>
+        </div>
+        {% endif %}
+
+        <div id="gemini-api" class="switch-list upload-gemini-settings">
+            <label class="switch-row" for="id_local_only_mode">
+                <div>
+                    <div class="switch-text-title">Gizlilik Modu: Yalnızca Yerel Analiz</div>
+                    <div class="switch-text-desc">Bu mod açıkken Gemini’ye belge metni gönderilmez.</div>
+                </div>
+                <span class="md-switch">
+                    <input type="checkbox" id="id_local_only_mode" name="local_only_mode" checked>
+                    <span class="md-switch-slider"></span>
+                </span>
+            </label>
+            <div>
+                <label for="id_gemini_api_key" class="form-label">Gemini API Anahtarı (İsteğe Bağlı)</label>
+                <input
+                    type="password"
+                    id="id_gemini_api_key"
+                    name="gemini_api_key"
+                    class="form-input"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-describedby="geminiKeyHint"
+                >
+                <div id="geminiKeyHint" class="form-hint">
+                    Anahtarınızı buraya yapıştırın. Bu analizde Gemini’yi kullanmak için Gizlilik Modu’nu kapatın.
+                    Gemini, skoru 60 ve üzerindeki paragrafların ilk 1.200 karakterini rapor açıklaması için işler.
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="id_title" class="form-label">Makale Başlığı</label>
+            <input
+                type="text"
+                id="id_title"
+                name="title"
+                class="form-input"
+                placeholder="Örn: Yükseköğretimde Yapay Zeka Destekli Değerlendirme Modelleri"
+                required
+            >
+            <div class="form-hint">Rapor başlığı ve arşiv kaydı için kullanılacak resmi makale adını giriniz.</div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Taslak Dosyası Seçimi (.pdf, .docx, .txt)</label>
+            <div id="fileDropzone" class="file-dropzone" tabindex="0" role="button" aria-label="Dosya seçmek için tıklayın">
+                <div class="file-dropzone-icon">
+                    <span class="material-symbols-outlined">cloud_upload</span>
+                </div>
+                <div style="font-weight: 500; color: var(--md-primary);">Dosya seçmek için tıklayın veya buraya sürükleyin</div>
+                <div class="form-hint">Desteklenen formatlar: PDF, DOCX, TXT (Gerçek metin, üstveri ve gizli filigran ayrıştırıcısı)</div>
+                <div id="selectedFileName" class="file-selected-name"></div>
+                <input
+                    type="file"
+                    id="id_document_file"
+                    name="document_file"
+                    accept=".pdf,.docx,.txt"
+                    class="file-input-hidden"
+                >
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="id_raw_text" class="form-label">Veya Doğrudan Metin Yapıştırın (İsteğe Bağlı)</label>
+            <textarea
+                id="id_raw_text"
+                name="raw_text"
+                rows="7"
+                class="form-textarea"
+                placeholder="Dosya yüklemediyseniz, paragraflar arasında birer boş satır bırakarak makale metnini buraya yapıştırabilirsiniz."
+            ></textarea>
+            <div id="watermarkLiveScan" class="form-hint" style="margin-top: 8px;" aria-live="polite">
+                Canlı filigran ön taraması: metin veya dosya bekleniyor.
+            </div>
+            <input type="hidden" id="id_client_wm_count" name="client_wm_count" value="0">
+            <input type="hidden" id="id_client_wm_details" name="client_wm_details" value="">
+        </div>
+
+        <div class="switch-list">
+            <label class="switch-row" for="id_exclude_references">
+                <div>
+                    <div class="switch-text-title">Kaynakça (References) bölümünü analizden hariç tut</div>
+                    <div class="switch-text-desc">Bibliyografik künyeler yapay zeka ve benzerlik skoru hesaplamasına dahil edilmez.</div>
+                </div>
+                <span class="md-switch">
+                    <input type="checkbox" id="id_exclude_references" name="exclude_references" checked>
+                    <span class="md-switch-slider"></span>
+                </span>
+            </label>
+
+            <label class="switch-row" for="id_compare_dergipark">
+                <div>
+                    <div class="switch-text-title">DergiPark yayın havuzu ile karşılaştır</div>
+                    <div class="switch-text-desc">Taslağın anahtar kavramları TF-IDF ve kosinüs benzerliği ile açık erişim akademik indeks önbelleğine karşı kontrol edilir.</div>
+                </div>
+                <span class="md-switch">
+                    <input type="checkbox" id="id_compare_dergipark" name="compare_dergipark" checked>
+                    <span class="md-switch-slider"></span>
+                </span>
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <a href="{% url 'submissions:dashboard' %}" class="btn btn-outlined">Vazgeç</a>
+            <button type="submit" id="analyzeSubmitBtn" class="btn btn-primary">
+                <span class="material-symbols-outlined">fact_check</span>
+                <span>Analizi Başlat ve Raporu Oluştur</span>
+            </button>
+        </div>
+    </form>
+</div>
+
+<div id="analysisLoadingOverlay" class="analysis-loading-overlay" hidden aria-live="polite" aria-busy="false">
+    <div class="analysis-loading-panel" role="status">
+        <div class="analysis-loading-spinner" aria-hidden="true"></div>
+        <div class="analysis-loading-title">Analiz yürütülüyor</div>
+        <div class="analysis-loading-text">
+            Belge ayrıştırma, adli filigran taraması, stilometri ve DergiPark benzerlik kontrolü yapılıyor.
+            Bu işlem belgenin boyutuna göre birkaç saniye sürebilir.
+        </div>
+        <div class="analysis-loading-steps">
+            <span>Belge ayrıştırılıyor</span>
+            <span>Filigran taranıyor</span>
+            <span>Stilometri hesaplanıyor</span>
+            <span>Benzerlik karşılaştırılıyor</span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const dropzone = document.getElementById("fileDropzone");
+    const fileInput = document.getElementById("id_document_file");
+    const fileNameDisplay = document.getElementById("selectedFileName");
+    const form = document.getElementById("analysisForm");
+    const overlay = document.getElementById("analysisLoadingOverlay");
+    const submitBtn = document.getElementById("analyzeSubmitBtn");
+    const rawTextEl = document.getElementById("id_raw_text");
+    const liveScanEl = document.getElementById("watermarkLiveScan");
+    const clientCountEl = document.getElementById("id_client_wm_count");
+    const clientDetailsEl = document.getElementById("id_client_wm_details");
+    const localOnlyInput = document.getElementById("id_local_only_mode");
+    const geminiKeyInput = document.getElementById("id_gemini_api_key");
+
+    form.addEventListener("formdata", (event) => {
+        if (localOnlyInput.checked) {
+            event.formData.delete("gemini_api_key");
+        }
+    });
+
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            geminiKeyInput.value = "";
+        }
+    });
+
+    // Backend WATERMARK_CHAR_SPECS ile aynı görünmez / ince boşluk seti
+    const WM_CHARS = {
+        "\u200B": "U+200B",
+        "\u200C": "U+200C",
+        "\u200D": "U+200D",
+        "\u200E": "U+200E",
+        "\u200F": "U+200F",
+        "\u202A": "U+202A",
+        "\u202B": "U+202B",
+        "\u202C": "U+202C",
+        "\u202D": "U+202D",
+        "\u202E": "U+202E",
+        "\u2060": "U+2060",
+        "\u2061": "U+2061",
+        "\u2062": "U+2062",
+        "\u2063": "U+2063",
+        "\u2064": "U+2064",
+        "\u2066": "U+2066",
+        "\u2067": "U+2067",
+        "\u2068": "U+2068",
+        "\u2069": "U+2069",
+        "\uFEFF": "U+FEFF",
+        "\u00AD": "U+00AD",
+        "\u00A0": "U+00A0",
+        "\u2000": "U+2000",
+        "\u2001": "U+2001",
+        "\u2002": "U+2002",
+        "\u2003": "U+2003",
+        "\u2004": "U+2004",
+        "\u2005": "U+2005",
+        "\u2006": "U+2006",
+        "\u2007": "U+2007",
+        "\u2008": "U+2008",
+        "\u2009": "U+2009",
+        "\u200A": "U+200A",
+        "\u202F": "U+202F",
+        "\u205F": "U+205F",
+        "\u3000": "U+3000"
+    };
+
+    function scanTextForWatermarks(text) {
+        const counts = {};
+        let total = 0;
+        if (!text) {
+            return { total: 0, counts: counts };
+        }
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            const code = WM_CHARS[ch];
+            if (!code) continue;
+            counts[code] = (counts[code] || 0) + 1;
+            total += 1;
+        }
+        return { total: total, counts: counts };
+    }
+
+    function formatLiveScan(result, sourceLabel) {
+        if (!liveScanEl) return;
+        const summary = document.createElement("strong");
+        const label = "Canlı filigran ön taraması (" + sourceLabel + "): ";
+        liveScanEl.replaceChildren(summary);
+        const hasWatermark = result && result.total > 0;
+        liveScanEl.classList.toggle("watermark-scan-detected", Boolean(hasWatermark));
+        if (!hasWatermark) {
+            summary.textContent = label + "0 gizli karakter.";
+            liveScanEl.insertAdjacentHTML("beforeend",
+                " Sohbetten kopyalanan metinde Claude/ChatGPT görünmez Unicode bırakmaz; " +
+                "karakterler panoda silinmiş olabilir. Orijinal .txt/.docx dosyasını yükleyin " +
+                "veya <code>media/samples/filigran_ornek_14_zwsp.txt</code> ile dedektörü doğrulayın."
+            );
+        } else {
+            const parts = Object.keys(result.counts).map(function (k) {
+                return k + "×" + result.counts[k];
+            });
+            summary.textContent = label + result.total + " gizli karakter bulundu.";
+            liveScanEl.append(" " + parts.join(", "));
+        }
+        if (clientCountEl) clientCountEl.value = String(result.total || 0);
+        if (clientDetailsEl) clientDetailsEl.value = JSON.stringify(result.counts || {});
+    }
+
+    function refreshTextScan() {
+        const result = scanTextForWatermarks(rawTextEl ? rawTextEl.value : "");
+        formatLiveScan(result, "metin alanı");
+    }
+
+    function scanFileBytes(file) {
+        if (!file) {
+            refreshTextScan();
+            return;
+        }
+        const name = (file.name || "").toLowerCase();
+        // TXT/CSV: UTF-8 metin olarak tara. PDF/DOCX için sunucu ham bayt tarar.
+        if (!(name.endsWith(".txt") || name.endsWith(".csv") || name.endsWith(".md"))) {
+            if (liveScanEl) {
+                liveScanEl.textContent =
+                    "Seçilen dosya: " + file.name + " — PDF/DOCX filigranı sunucuda ham bayt + metin katmanında taranacak.";
+            }
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function () {
+            const text = String(reader.result || "");
+            formatLiveScan(scanTextForWatermarks(text), "dosya: " + file.name);
+        };
+        reader.readAsText(file, "UTF-8");
+    }
+
+    if (rawTextEl) {
+        rawTextEl.addEventListener("input", refreshTextScan);
+        // Panodan yapıştırırken text/plain'i olduğu gibi koru (ZWSP vb. düşmesin)
+        rawTextEl.addEventListener("paste", function (e) {
+            const clip = e.clipboardData || window.clipboardData;
+            if (!clip) return;
+            const plain = clip.getData("text/plain");
+            if (plain == null) return;
+            e.preventDefault();
+            const start = rawTextEl.selectionStart || 0;
+            const end = rawTextEl.selectionEnd || 0;
+            const value = rawTextEl.value || "";
+            rawTextEl.value = value.slice(0, start) + plain + value.slice(end);
+            const caret = start + plain.length;
+            rawTextEl.setSelectionRange(caret, caret);
+            refreshTextScan();
+        });
+    }
+
+    if (dropzone && fileInput) {
+        dropzone.addEventListener("click", function () {
+            fileInput.click();
+        });
+
+        dropzone.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener("change", function () {
+            if (fileInput.files && fileInput.files.length > 0) {
+                fileNameDisplay.textContent = "Seçilen dosya: " + fileInput.files[0].name;
+                scanFileBytes(fileInput.files[0]);
+            } else {
+                fileNameDisplay.textContent = "";
+                refreshTextScan();
+            }
+        });
+
+        dropzone.addEventListener("dragover", function (e) {
+            e.preventDefault();
+            dropzone.classList.add("drag-active");
+        });
+
+        dropzone.addEventListener("dragleave", function () {
+            dropzone.classList.remove("drag-active");
+        });
+
+        dropzone.addEventListener("drop", function (e) {
+            e.preventDefault();
+            dropzone.classList.remove("drag-active");
+            if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                fileNameDisplay.textContent = "Seçilen dosya: " + e.dataTransfer.files[0].name;
+                scanFileBytes(e.dataTransfer.files[0]);
+            }
+        });
+    }
+
+    if (form && overlay) {
+        form.addEventListener("submit", function () {
+            if (!form.checkValidity()) {
+                return;
+            }
+            refreshTextScan();
+            overlay.hidden = false;
+            overlay.setAttribute("aria-busy", "true");
+            document.body.classList.add("analysis-loading-active");
+            if (submitBtn) {
+                submitBtn.disabled = true;
+            }
+        });
+    }
+
+    refreshTextScan();
+})();
+</script>
+{% endblock %}

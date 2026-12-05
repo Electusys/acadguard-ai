@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}Kontrol Paneli{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Akademik Özgünlük Kontrol Paneli</h1>
+        <p class="page-description">Yüklenen taslak makalelerin yapay zeka izi, istatistiksel üslup tutarlılığı ve gizli Unicode filigran raporlarını inceleyin.</p>
+    </div>
+    <div class="header-actions">
+        <a href="{% url 'submissions:upload' %}#gemini-api" class="btn btn-outlined">
+            <span class="material-symbols-outlined" aria-hidden="true">key</span>
+            <span>Gemini API Anahtarı</span>
+        </a>
+        <a href="{% url 'submissions:upload' %}" class="btn btn-primary">
+            <span class="material-symbols-outlined">add_circle</span>
+            <span>Yeni Taslak Analiz Et</span>
+        </a>
+    </div>
+</div>
+
+<section class="metrics-grid" aria-label="Özet Göstergeler">
+    <div class="metric-card">
+        <div>
+            <div class="metric-label">İncelenen Taslak Sayısı</div>
+            <div class="metric-value">{{ total_submissions }}</div>
+            <div class="metric-sub">Sistemde kayıtlı toplam akademik taslak</div>
+        </div>
+        <div class="metric-icon">
+            <span class="material-symbols-outlined">description</span>
+        </div>
+    </div>
+
+    <div class="metric-card">
+        <div>
+            <div class="metric-label">Ortalama LLM İzi Oranı</div>
+            <div class="metric-value">%{{ avg_ai_score }}</div>
+            <div class="metric-sub">Tüm taslakların paragraf ağırlıklı ortalaması</div>
+        </div>
+        <div class="metric-icon">
+            <span class="material-symbols-outlined">analytics</span>
+        </div>
+    </div>
+
+    <div class="metric-card">
+        <div>
+            <div class="metric-label">Filigran Tespit Edilen Dosyalar</div>
+            <div class="metric-value">{{ watermark_count }}</div>
+            <div class="metric-sub">Görünmez Unicode karakteri saptanan belgeler</div>
+        </div>
+        <div class="metric-icon">
+            <span class="material-symbols-outlined">fingerprint</span>
+        </div>
+    </div>
+</section>
+
+<section class="card" aria-label="Analiz Edilmiş Taslaklar">
+    <div class="section-toolbar">
+        <h2 class="section-title">Analiz Edilmiş Taslak Makaleler</h2>
+        <span class="chip chip-neutral">Toplam {{ total_submissions }} kayıt</span>
+    </div>
+
+    {% if submissions %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Makale Başlığı ve Dosya</th>
+                    <th>Kelime</th>
+                    <th>Yapay Zeka İzi</th>
+                    <th>Gizli Filigran</th>
+                    <th>Tarih</th>
+                    <th>İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in submissions %}
+                <tr class="clickable-row" onclick="window.location='{% url 'submissions:report' item.id %}'">
+                    <td>
+                        <span class="doc-title-cell">{{ item.title }}</span>
+                        <span class="doc-file-meta">
+                            <span class="material-symbols-outlined" style="font-size: 15px;">attach_file</span>
+                            {{ item.file_name }}
+                        </span>
+                    </td>
+                    <td>{{ item.word_count }}</td>
+                    <td>
+                        {% if item.overall_ai_score >= 60 %}
+                            <span class="chip chip-danger">%{{ item.overall_ai_score }} Yüksek</span>
+                        {% elif item.overall_ai_score >= 30 %}
+                            <span class="chip chip-warning">%{{ item.overall_ai_score }} Orta</span>
+                        {% else %}
+                            <span class="chip chip-success">%{{ item.overall_ai_score }} Düşük</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if item.has_watermark %}
+                            <span class="chip chip-purple">
+                                <span class="material-symbols-outlined" style="font-size: 15px;">warning</span>
+                                {{ item.hidden_char_count }} Gizli Karakter
+                            </span>
+                        {% else %}
+                            <span class="chip chip-success">Temiz</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ item.created_at|date:"d.m.Y H:i" }}</td>
+                    <td onclick="event.stopPropagation();">
+                        <div class="table-actions">
+                            <a href="{% url 'submissions:report' item.id %}" class="btn btn-outlined" style="padding: 6px 12px; font-size: 13px;">
+                                Raporu Aç
+                            </a>
+                            <form
+                                method="post"
+                                action="{% url 'submissions:delete' item.id %}"
+                                class="inline-form"
+                                onsubmit="return confirm('Bu belgeyi ve tüm analiz kayıtlarını kalıcı olarak silmek istediğinize emin misiniz?');"
+                            >
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-danger-soft" style="padding: 6px 12px; font-size: 13px;" title="Belgeyi sil">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete</span>
+                                    <span>Sil</span>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>Henüz analiz edilmiş bir taslak makale bulunmamaktadır. Yeni bir taslak yükleyerek başlayabilirsiniz.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
