@@ -338,12 +338,12 @@ def _generate_gemini_note(
 
         prompt = (
             "Sen akademik dergi editörlerine destek veren bir metin denetim uzmanısın. "
-            "Aşağıdaki akademik paragraf için kesin yargı ('Kesin AI' gibi) kullanmadan, "
+            "Aşağıdaki akademik metin için kesin yargı ('Kesin AI' gibi) kullanmadan, "
             "'Yüksek İstatistiksel LLM Örüntüsü' veya 'İnceleme Önerilir' dilinde en fazla 2 cümlelik "
             "resmi Türkçe teknik gerekçe yaz.\n\n"
             f"Metrikler: AI Skoru=%{ai_prob}, Burstiness={burstiness}, TTR={ttr}, "
             f"Üslup Sapması (Outlier)={is_outlier}, Gizli Unicode={hidden_char_count}.\n"
-            f"Paragraf:\n{paragraph_text[:1200]}"
+            f"Metinden kesit:\n{paragraph_text[:1200]}"
         )
         with genai.Client(api_key=api_key, vertexai=False) as client:
             interaction = client.interactions.create(
@@ -394,7 +394,7 @@ def analyze_document_ai(
             )
             continue
 
-        if is_chat_boilerplate(text):
+        if len(text.split()) <= 40 and is_chat_boilerplate(text):
             results.append(
                 {
                     "ai_probability": 0.0,

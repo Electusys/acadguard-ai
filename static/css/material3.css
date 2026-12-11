@@ -1597,3 +1597,17 @@ body.analysis-loading-active {
         padding: 2px 6px;
     }
 }
+.unicode-note {
+    margin-top: 0.35rem;
+}
+
+.unicode-note summary {
+    color: var(--md-primary);
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.unicode-note p {
+    margin: 0.45rem 0 0;
+    line-height: 1.5;
+}

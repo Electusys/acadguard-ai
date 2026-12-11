@@ -110,6 +110,7 @@
                             <a href="{% url 'submissions:report' item.id %}" class="btn btn-outlined" style="padding: 6px 12px; font-size: 13px;">
                                 Raporu Aç
                             </a>
+                            <a href="{% url 'submissions:edit' item.id %}" class="btn btn-outlined" style="padding: 6px 12px; font-size: 13px;">Düzenle</a>
                             <form
                                 method="post"
                                 action="{% url 'submissions:delete' item.id %}"

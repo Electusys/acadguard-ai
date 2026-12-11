@@ -14,6 +14,7 @@
         </a>
     </div>
     <div class="header-actions">
+        <a href="{% url 'submissions:edit' submission.id %}" class="btn btn-outlined">Analizi Düzenle</a>
         <button type="button" class="btn btn-outlined" onclick="window.print()">
             <span class="material-symbols-outlined">print</span>
             <span>Resmi Kontrol Raporu Yazdır / PDF Kaydet</span>
@@ -69,6 +70,7 @@
 
         <div class="summary-actions no-print">
             <div class="summary-action-row">
+                <a href="{% url 'submissions:edit' submission.id %}" class="btn btn-outlined">Analizi Düzenle</a>
                 <button type="button" class="btn btn-outlined" style="padding: 8px 14px; font-size: 13px;" onclick="window.print()">
                     <span class="material-symbols-outlined" style="font-size: 18px;">print</span>
                     <span>Resmi Kontrol Raporu Yazdır / PDF Kaydet</span>
@@ -106,7 +108,7 @@
             <div class="report-kpi-val">%{{ submission.overall_ai_score }}</div>
         </div>
         <div class="report-kpi-box">
-            <div class="report-kpi-label">DergiPark Benzerlik (%)</div>
+            <div class="report-kpi-label">Belge benzerlik oranı (%)</div>
             <div class="report-kpi-val">%{{ submission.overall_similarity_score }}</div>
         </div>
         <div class="report-kpi-box">
@@ -135,7 +137,7 @@
             <tr><th>Analiz Tarihi</th><td>{{ submission.created_at|date:"d.m.Y H:i" }}</td></tr>
             <tr><th>Kaynakça Kapsamı</th><td>{% if submission.exclude_references %}Hariç Tutuldu{% else %}Dahil Edildi{% endif %}</td></tr>
             <tr><th>Genel AI İzi (%)</th><td>%{{ submission.overall_ai_score }}</td></tr>
-            <tr><th>DergiPark Benzerlik (%)</th><td>%{{ submission.overall_similarity_score }}</td></tr>
+            <tr><th>Belge benzerlik oranı (%)</th><td>%{{ submission.overall_similarity_score }}</td></tr>
             <tr><th>Görünmez Filigran Durumu</th><td>{% if submission.has_watermark %}Tespit Edildi — {{ submission.hidden_char_count }} gizli karakter{% else %}Tespit Edilmedi{% endif %}</td></tr>
             {% for key, val in submission.metadata_info.items %}
             <tr><th>{{ key }}</th><td>{{ val }}</td></tr>
@@ -179,10 +181,10 @@
             data-para-id="{{ para.id }}"
             tabindex="0"
             role="button"
-            aria-label="{{ para.section_name }} paragraf analizini görüntüle"
+            aria-label="{{ para.section_name }} analizini görüntüle"
         >
             <div class="paragraph-section-header">
-                <span class="paragraph-section-name">{{ para.order_no }}. {{ para.section_name }}</span>
+                <span class="paragraph-section-name">{% if paragraphs|length > 1 %}{{ para.order_no }}. {% endif %}{{ para.section_name }}</span>
                 <div class="paragraph-badges">
                     {% if para.is_reference %}
                         <span class="chip chip-neutral">Analiz Dışı</span>
@@ -214,7 +216,7 @@
 
     <aside class="evidence-panel no-print" aria-label="Detay ve Kanıt Kartları">
         <div class="evidence-header">
-            <h2 class="evidence-title">Paragraf Detay ve Kanıtları</h2>
+            <h2 class="evidence-title">Analiz bulguları</h2>
             <span id="detailSectionBadge" class="chip chip-neutral">Seçili Yok</span>
         </div>
 
@@ -237,13 +239,13 @@
                     </div>
                 </div>
 
-                <div style="margin-top: 4px;">
+                <div style="margin-top: 4px;" {% if paragraphs.0.section_name == "Belge geneli" %}hidden{% endif %}>
                     <span id="detailOutlierBadge" class="chip chip-neutral">Değerlendirilmedi</span>
                 </div>
             </div>
 
             <div class="evidence-card">
-                <div class="evidence-card-label">DergiPark Paragraf Benzerliği</div>
+                <div class="evidence-card-label">Metin benzerliği</div>
                 <div id="detailSimScore" class="evidence-card-value">-</div>
                 <div class="progress-track">
                     <div id="detailSimBar" class="progress-fill info" style="width: 0%;"></div>
@@ -253,7 +255,7 @@
 
             <div class="evidence-card">
                 <div class="evidence-card-label">Editoryal Teknik Gerekçe</div>
-                <div id="detailEditorialNote" class="evidence-card-desc">Detayları görüntülemek için sol panelden bir paragraf seçin.</div>
+                <div id="detailEditorialNote" class="evidence-card-desc"></div>
                 <div id="detailFlagReason" class="evidence-card-desc" style="margin-top: 6px; color: var(--md-text-muted); font-size: 12px;"></div>
             </div>
 
@@ -267,7 +269,7 @@
             <div class="evidence-card">
                 <div class="evidence-card-label" style="color: var(--md-primary); display: flex; align-items: center; gap: 6px;">
                     <span class="material-symbols-outlined" style="font-size: 16px;">menu_book</span>
-                    <span>DergiPark Akademik Benzerlik Eşleşmeleri</span>
+                    <span>Eşleşen belgeler</span>
                 </div>
 
                 {% if similarity_matches %}
@@ -298,7 +300,7 @@
                 </div>
                 {% else %}
                 <div class="evidence-card-desc" style="margin-top: 6px; color: var(--md-text-muted);">
-                    Yüzde 15 eşiğinin üzerinde DergiPark / açık erişim benzerlik eşleşmesi bulunamadı.
+                    Benzerlik oranı %15 veya üzerinde olan belge bulunamadı.
                 </div>
                 {% endif %}
             </div>
@@ -332,8 +334,16 @@
                     <tbody>
                         {% for wm in watermark_summary %}
                         <tr>
-                            <th>{{ wm.code }}</th>
-                            <td>{{ wm.label }} — <strong>{{ wm.count }} adet</strong></td>
+                            <th scope="row">{{ wm.code }}</th>
+                            <td>
+                                {{ wm.label }} — <strong>{{ wm.count }} adet</strong>
+                                {% if wm.explanation %}
+                                <details class="unicode-note">
+                                    <summary aria-label="{{ wm.code }} karakteri ne işe yarar?">Ne işe yarar?</summary>
+                                    <p>{{ wm.explanation }}</p>
+                                </details>
+                                {% endif %}
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -351,7 +361,7 @@
 
 <!-- Yazdırma: işaretlenen şüpheli paragrafların kanıt tablosu -->
 <section class="print-only print-flagged-section" aria-hidden="true">
-    <h2 class="print-section-title">İnceleme Önerilen Paragrafların Kanıt Tablosu</h2>
+    <h2 class="print-section-title">İnceleme önerilen bulgular</h2>
     {% if flagged_paragraphs %}
     <table class="print-evidence-table">
         <thead>
@@ -359,7 +369,7 @@
                 <th>Sıra</th>
                 <th>Bölüm</th>
                 <th>AI İzi (%)</th>
-                <th>DergiPark (%)</th>
+                <th>Belge benzerliği (%)</th>
                 <th>Filigran</th>
                 <th>İşaretleme Gerekçesi</th>
             </tr>
@@ -378,11 +388,11 @@
         </tbody>
     </table>
     {% else %}
-    <p class="print-empty-note">İnceleme eşiğini aşan paragraf saptanmadı.</p>
+    <p class="print-empty-note">İnceleme eşiğini aşan bulgu saptanmadı.</p>
     {% endif %}
 
     {% if similarity_matches %}
-    <h2 class="print-section-title" style="margin-top: 18px;">DergiPark Akademik Benzerlik Eşleşmeleri</h2>
+    <h2 class="print-section-title" style="margin-top: 18px;">Eşleşen belgeler</h2>
     <table class="print-evidence-table">
         <thead>
             <tr>

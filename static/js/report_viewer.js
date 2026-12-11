@@ -34,7 +34,7 @@
             evidencePanel.scrollTop = 0;
         }
 
-        sectionBadge.textContent = data.order_no + ". " + data.section_name;
+        sectionBadge.textContent = paragraphsData.length === 1 ? data.section_name : data.order_no + ". " + data.section_name;
 
         if (data.is_reference) {
             aiScoreEl.textContent = "Hariç Tutuldu";
@@ -108,13 +108,13 @@
             } else if (simScore > 0) {
                 simSourceEl.textContent = "Eşik altı benzerlik; editoryal inceleme zorunlu değildir.";
             } else {
-                simSourceEl.textContent = "Anlamlı DergiPark / açık erişim örtüşmesi saptanmadı.";
+                simSourceEl.textContent = "Bu metinle eşleşen belge bulunamadı.";
             }
         }
 
         hiddenCountEl.textContent = data.hidden_char_count + " karakter";
         hiddenNoteEl.textContent = data.hidden_char_count > 0
-            ? "Paragraf içerisinde sıfır genişlikli veya görünmez Unicode karakter dizisi tespit edildi."
+            ? "Metinde sıfır genişlikli veya görünmez Unicode karakter dizisi tespit edildi."
             : "Görünmez Unicode karakteri saptanmadı.";
 
         if (editorialNoteEl) {

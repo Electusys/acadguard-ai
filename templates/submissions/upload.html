@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}Yeni Taslak Analiz Et{% endblock %}
+{% block title %}{% if editing %}Analizi Düzenle{% else %}Yeni Taslak Analiz Et{% endif %}{% endblock %}
 
 {% block content %}
 <div class="upload-layout">
     <div class="page-header">
         <div>
-            <h1 class="page-title">Yeni Taslak Makale Analizi</h1>
-            <p class="page-description">Taslak belgenizi yükleyin veya makale metnini doğrudan yapıştırarak yapay zeka izi, üslup tutarlılığı ve gizli filigran taraması başlatın.</p>
+            <h1 class="page-title">{% if editing %}Analizi Düzenle{% else %}Yeni Taslak Makale Analizi{% endif %}</h1>
+            <p class="page-description">{% if file_edit %}Başlığı ve analiz ayarlarını düzenleyebilir veya belgenin yeni sürümünü yükleyebilirsiniz.{% elif editing %}Başlığı ve metni düzeltebilirsiniz. Kaydettiğinizde rapor, aşağıdaki metin üzerinden yeniden hesaplanır.{% else %}Taslak belgenizi yükleyin veya makale metnini doğrudan yapıştırarak yapay zeka izi, üslup tutarlılığı ve gizli filigran taraması başlatın.{% endif %}</p>
         </div>
         <a href="{% url 'submissions:dashboard' %}" class="btn btn-outlined">
             <span class="material-symbols-outlined">arrow_back</span>
@@ -32,7 +32,7 @@
                     <div class="switch-text-desc">Bu mod açıkken Gemini’ye belge metni gönderilmez.</div>
                 </div>
                 <span class="md-switch">
-                    <input type="checkbox" id="id_local_only_mode" name="local_only_mode" checked>
+                    <input type="checkbox" id="id_local_only_mode" name="local_only_mode" {% if local_only_mode %}checked{% endif %}>
                     <span class="md-switch-slider"></span>
                 </span>
             </label>
@@ -49,7 +49,7 @@
                 >
                 <div id="geminiKeyHint" class="form-hint">
                     Anahtarınızı buraya yapıştırın. Bu analizde Gemini’yi kullanmak için Gizlilik Modu’nu kapatın.
-                    Gemini, skoru 60 ve üzerindeki paragrafların ilk 1.200 karakterini rapor açıklaması için işler.
+                    Gemini, belge skoru 60 ve üzerindeyse analiz metninin ilk 1.200 karakterini rapor açıklaması için işler.
                 </div>
             </div>
         </div>
@@ -60,6 +60,7 @@
                 type="text"
                 id="id_title"
                 name="title"
+                value="{{ title }}" maxlength="300"
                 class="form-input"
                 placeholder="Örn: Yükseköğretimde Yapay Zeka Destekli Değerlendirme Modelleri"
                 required
@@ -67,8 +68,10 @@
             <div class="form-hint">Rapor başlığı ve arşiv kaydı için kullanılacak resmi makale adını giriniz.</div>
         </div>
 
+        {% if not editing or file_edit %}
         <div class="form-group">
             <label class="form-label">Taslak Dosyası Seçimi (.pdf, .docx, .txt)</label>
+            {% if file_edit %}<p class="form-hint">Kayıtlı dosya: <strong>{{ editing.file_name }}</strong>. Yeni dosya seçmezseniz analiz bu dosyayla tekrarlanır.</p>{% endif %}
             <div id="fileDropzone" class="file-dropzone" tabindex="0" role="button" aria-label="Dosya seçmek için tıklayın">
                 <div class="file-dropzone-icon">
                     <span class="material-symbols-outlined">cloud_upload</span>
@@ -86,15 +89,18 @@
             </div>
         </div>
 
+        {% endif %}
         <div class="form-group">
-            <label for="id_raw_text" class="form-label">Veya Doğrudan Metin Yapıştırın (İsteğe Bağlı)</label>
+            {% if not file_edit %}
+            <label for="id_raw_text" class="form-label">{% if editing %}Analiz metni{% else %}Veya Doğrudan Metin Yapıştırın (İsteğe Bağlı){% endif %}</label>
             <textarea
                 id="id_raw_text"
                 name="raw_text"
                 rows="7"
                 class="form-textarea"
-                placeholder="Dosya yüklemediyseniz, paragraflar arasında birer boş satır bırakarak makale metnini buraya yapıştırabilirsiniz."
-            ></textarea>
+                placeholder="Analiz etmek istediğiniz metni buraya yapıştırın."
+            >{{ raw_text }}</textarea>
+            {% endif %}
             <div id="watermarkLiveScan" class="form-hint" style="margin-top: 8px;" aria-live="polite">
                 Canlı filigran ön taraması: metin veya dosya bekleniyor.
             </div>
@@ -109,28 +115,28 @@
                     <div class="switch-text-desc">Bibliyografik künyeler yapay zeka ve benzerlik skoru hesaplamasına dahil edilmez.</div>
                 </div>
                 <span class="md-switch">
-                    <input type="checkbox" id="id_exclude_references" name="exclude_references" checked>
+                    <input type="checkbox" id="id_exclude_references" name="exclude_references" {% if exclude_references %}checked{% endif %}>
                     <span class="md-switch-slider"></span>
                 </span>
             </label>
 
             <label class="switch-row" for="id_compare_dergipark">
                 <div>
-                    <div class="switch-text-title">DergiPark yayın havuzu ile karşılaştır</div>
+                    <div class="switch-text-title">Akademik belgelerle karşılaştır</div>
                     <div class="switch-text-desc">Taslağın anahtar kavramları TF-IDF ve kosinüs benzerliği ile açık erişim akademik indeks önbelleğine karşı kontrol edilir.</div>
                 </div>
                 <span class="md-switch">
-                    <input type="checkbox" id="id_compare_dergipark" name="compare_dergipark" checked>
+                    <input type="checkbox" id="id_compare_dergipark" name="compare_dergipark" {% if compare_dergipark %}checked{% endif %}>
                     <span class="md-switch-slider"></span>
                 </span>
             </label>
         </div>
 
         <div class="form-actions">
-            <a href="{% url 'submissions:dashboard' %}" class="btn btn-outlined">Vazgeç</a>
+            <a href="{% if editing %}{% url 'submissions:report' editing.id %}{% else %}{% url 'submissions:dashboard' %}{% endif %}" class="btn btn-outlined">Vazgeç</a>
             <button type="submit" id="analyzeSubmitBtn" class="btn btn-primary">
                 <span class="material-symbols-outlined">fact_check</span>
-                <span>Analizi Başlat ve Raporu Oluştur</span>
+                <span>{% if editing %}Kaydet ve Yeniden Analiz Et{% else %}Analizi Başlat ve Raporu Oluştur{% endif %}</span>
             </button>
         </div>
     </form>
@@ -141,7 +147,7 @@
         <div class="analysis-loading-spinner" aria-hidden="true"></div>
         <div class="analysis-loading-title">Analiz yürütülüyor</div>
         <div class="analysis-loading-text">
-            Belge ayrıştırma, adli filigran taraması, stilometri ve DergiPark benzerlik kontrolü yapılıyor.
+            Belge ayrıştırma, adli filigran taraması, stilometri ve belgeler arası benzerlik kontrolü yapılıyor.
             Bu işlem belgenin boyutuna göre birkaç saniye sürebilir.
         </div>
         <div class="analysis-loading-steps">
@@ -264,7 +270,8 @@
     }
 
     function refreshTextScan() {
-        const result = scanTextForWatermarks(rawTextEl ? rawTextEl.value : "");
+        if (!rawTextEl) return;
+        const result = scanTextForWatermarks(rawTextEl.value);
         formatLiveScan(result, "metin alanı");
     }
 

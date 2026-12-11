@@ -329,30 +329,6 @@ def _compute_cosine_matrix(texts_a: list[str], texts_b: list[str]) -> np.ndarray
     return sum(sims) / len(sims)
 
 
-def _build_document_fingerprint(paragraphs: list[Any]) -> str:
-    """Özet / Abstract ve ilk anlamlı gövde paragraflarından belge parmak izi üretir."""
-    preferred: list[str] = []
-    fallback: list[str] = []
-
-    for p in paragraphs:
-        if getattr(p, "is_reference", False):
-            continue
-        text = _normalize_text(getattr(p, "text", ""))
-        words = _tokenize_words(text)
-        if len(words) < MIN_PARAGRAPH_WORDS:
-            continue
-        section = (getattr(p, "section_name", "") or "").lower()
-        if "özet" in section or "abstract" in section or "ozet" in section:
-            preferred.append(text)
-        else:
-            fallback.append(text)
-
-    chunks = preferred[:4] if preferred else fallback[:5]
-    if not chunks and fallback:
-        chunks = fallback[:3]
-    return " ".join(chunks)
-
-
 def _title_overlap_boost(submission_title: str, cache_title: str) -> float:
     """Başlık sözcük örtüşmesine göre 0–12 puanlık editoryal destek skoru."""
     a = set(w for w in _tokenize_words(_normalize_text(submission_title)) if len(w) > 3 and w not in _TR_STOP_WORDS)
@@ -369,26 +345,15 @@ def _title_overlap_boost(submission_title: str, cache_title: str) -> float:
     return 0.0
 
 
-def compare_with_dergipark(submission: Any, paragraphs: list[Any]) -> dict[str, Any]:
-    """
-    Taslak makaleyi DergiPark / açık erişim önbellek havuzuyla karşılaştırır.
-    """
+def compare_with_dergipark(submission: Any, document: Any) -> None:
+    """Belgenin analiz kapsamındaki metnini her kaynakla bir kez karşılaştırır."""
     from submissions.models import DergiParkCache, SimilarityMatch
 
-    # Karşılaştırma öncesi PDF karakter kırılmalarını paragraflarda da onar
-    for p in paragraphs:
-        repaired = _normalize_text(getattr(p, "text", ""))
-        if repaired and repaired != p.text:
-            p.text = repaired
-            p.save(update_fields=["text"])
+    text = _normalize_text(document.text)
+    if document.is_reference or len(_tokenize_words(text)) < MIN_PARAGRAPH_WORDS:
+        return
 
-    body_paragraphs = [
-        p for p in paragraphs
-        if not getattr(p, "is_reference", False)
-        and len(_tokenize_words(_normalize_text(getattr(p, "text", "")))) >= MIN_PARAGRAPH_WORDS
-    ]
-
-    concepts = extract_key_concepts(paragraphs, top_n=6)
+    concepts = extract_key_concepts([document], top_n=6)
     title_query = _clean_title_query(getattr(submission, "title", "") or "")
     file_query = _clean_title_query(getattr(submission, "file_name", "") or "")
 
@@ -402,128 +367,29 @@ def compare_with_dergipark(submission: Any, paragraphs: list[Any]) -> dict[str, 
         # Alan odaklı ikinci sorgu: en ayırt edici 3 kavram
         search_queries.append(" ".join(concepts[:3]))
 
-    external_added = _query_external_indexes(search_queries)
+    _query_external_indexes(search_queries)
 
-    cache_qs = list(DergiParkCache.objects.all())
-    if not cache_qs or not body_paragraphs:
-        submission.overall_similarity_score = 0.0
-        submission.save(update_fields=["overall_similarity_score"])
-        SimilarityMatch.objects.filter(submission=submission).delete()
-        return {
-            "concepts": concepts,
-            "external_added": external_added,
-            "match_count": 0,
-            "overall_similarity": 0.0,
-        }
+    articles = list(DergiParkCache.objects.all())
+    if not articles:
+        return
 
-    para_texts = [_normalize_text(p.text) for p in body_paragraphs]
-    cache_texts = [_normalize_text(c.abstract_text) for c in cache_qs]
-    sim_matrix = _compute_cosine_matrix(para_texts, cache_texts)
-
-    # Belge düzeyi parmak izi (özet ağırlıklı)
-    fingerprint = _build_document_fingerprint(paragraphs)
-    doc_best_pct = 0.0
-    doc_best_article = None
-    if fingerprint and len(_tokenize_words(fingerprint)) >= 20:
-        doc_row = _compute_cosine_matrix([fingerprint], cache_texts)[0]
-        doc_best_j = int(np.argmax(doc_row)) if doc_row.size else -1
-        if doc_best_j >= 0:
-            doc_best_pct = round(float(doc_row[doc_best_j]) * 100, 1)
-            doc_best_article = cache_qs[doc_best_j]
-            boost = _title_overlap_boost(title_query or submission.title, doc_best_article.article_title)
-            doc_best_pct = round(min(99.5, doc_best_pct + boost), 1)
-
-    SimilarityMatch.objects.filter(submission=submission).delete()
-
-    article_best: dict[int, dict[str, Any]] = {}
-    weighted_sum = 0.0
-    weight_total = 0.0
-
-    for p_idx, para in enumerate(body_paragraphs):
-        row = sim_matrix[p_idx]
-        best_j = int(np.argmax(row)) if row.size else -1
-        best_pct = round(float(row[best_j]) * 100, 1) if best_j >= 0 else 0.0
-
-        if best_j >= 0:
-            boost = _title_overlap_boost(title_query or submission.title, cache_qs[best_j].article_title)
-            if boost and best_pct >= 8.0:
-                best_pct = round(min(99.5, best_pct + boost * 0.5), 1)
-
-        words = len(_tokenize_words(para_texts[p_idx]))
-        weighted_sum += best_pct * words
-        weight_total += words
-
-        if best_pct >= SIMILARITY_THRESHOLD and best_j >= 0:
-            matched = cache_qs[best_j]
-            para.dergipark_similarity = best_pct
-            para.matched_source_title = matched.article_title[:350]
-            para.save(update_fields=["dergipark_similarity", "matched_source_title"])
-
-            excerpt = para_texts[p_idx][:280] + ("…" if len(para_texts[p_idx]) > 280 else "")
-            prev = article_best.get(matched.id)
-            if not prev or best_pct > prev["similarity_percent"]:
-                article_best[matched.id] = {
-                    "cached_article": matched,
-                    "similarity_percent": best_pct,
-                    "matched_excerpt": excerpt,
-                }
-        else:
-            para.dergipark_similarity = best_pct if best_pct > 0 else 0.0
-            para.matched_source_title = ""
-            para.save(update_fields=["dergipark_similarity", "matched_source_title"])
-
-    # Belge düzeyi güçlü eşleşmeyi makale listesine ekle
-    if doc_best_article is not None and doc_best_pct >= SIMILARITY_THRESHOLD:
-        prev = article_best.get(doc_best_article.id)
-        excerpt = fingerprint[:280] + ("…" if len(fingerprint) > 280 else "")
-        if not prev or doc_best_pct > prev["similarity_percent"]:
-            article_best[doc_best_article.id] = {
-                "cached_article": doc_best_article,
-                "similarity_percent": doc_best_pct,
-                "matched_excerpt": excerpt,
-            }
-
-    for p in paragraphs:
-        if getattr(p, "is_reference", False):
-            if p.dergipark_similarity or p.matched_source_title:
-                p.dergipark_similarity = 0.0
-                p.matched_source_title = ""
-                p.save(update_fields=["dergipark_similarity", "matched_source_title"])
-
-    match_objects = [
-        SimilarityMatch(
-            submission=submission,
-            cached_article=data["cached_article"],
-            similarity_percent=data["similarity_percent"],
-            matched_excerpt=data["matched_excerpt"],
-        )
-        for data in sorted(
-            article_best.values(),
-            key=lambda d: d["similarity_percent"],
-            reverse=True,
-        )
-        if data["similarity_percent"] >= SIMILARITY_THRESHOLD
-    ][:12]
-    if match_objects:
-        SimilarityMatch.objects.bulk_create(match_objects)
-
-    weighted_avg = round(weighted_sum / weight_total, 1) if weight_total else 0.0
-    # Genel skor: kelime ağırlıklı ortalama ile belge düzeyi eşleşmesinin güçlisini al
-    overall = max(weighted_avg, doc_best_pct if doc_best_pct >= SIMILARITY_THRESHOLD else 0.0)
-    if match_objects:
-        top_match = max(m.similarity_percent for m in match_objects)
-        # Tek bir çok güçlü özet eşleşmesi genel skoru tamamen belirlemesin; dengeli birleşim
-        overall = round(max(overall, 0.55 * weighted_avg + 0.45 * top_match), 1)
-    elif overall < SIMILARITY_THRESHOLD:
-        overall = round(overall, 1) if overall >= 5.0 else 0.0
-
-    submission.overall_similarity_score = overall
+    similarities = _compute_cosine_matrix([text], [a.abstract_text for a in articles])[0]
+    ranked = []
+    for article, similarity in zip(articles, similarities):
+        percent = float(similarity) * 100
+        if percent >= 8:
+            percent += _title_overlap_boost(title_query or submission.title, article.article_title)
+        ranked.append((round(min(99.5, percent), 1), article))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    best, closest = ranked[0]
+    document.dergipark_similarity = best
+    document.matched_source_title = closest.article_title[:350] if best >= SIMILARITY_THRESHOLD else ""
+    document.save(update_fields=["dergipark_similarity", "matched_source_title"])
+    submission.overall_similarity_score = best
     submission.save(update_fields=["overall_similarity_score"])
-
-    return {
-        "concepts": concepts,
-        "external_added": external_added,
-        "match_count": len(match_objects),
-        "overall_similarity": overall,
-        "doc_level_similarity": doc_best_pct,
-    }
+    excerpt = text[:280] + ("…" if len(text) > 280 else "")
+    SimilarityMatch.objects.bulk_create([
+        SimilarityMatch(submission=submission, cached_article=article,
+                        similarity_percent=percent, matched_excerpt=excerpt)
+        for percent, article in ranked[:12] if percent >= SIMILARITY_THRESHOLD
+    ])
